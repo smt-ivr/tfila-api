@@ -7,6 +7,7 @@ import { handlePhoneSettings } from './phone-settings.js';
 import { getCurrentIsraelTime, getSetting } from './utils.js';
 import { handleDatabaseQuery } from './db-api.js';
 import { handleStudentReport } from './student-report.js';
+import { smtPass, makeSession, isSession } from './smt-pass.js';
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -72,12 +73,14 @@ export default {
             if (path.endsWith('/login') && request.method === 'POST') {
                 if (!realPass) return jsonResponse({ error: "המערכת טרם הוגדרה. אנא הוסף סיסמה במסד הנתונים." }, 500);
                 const body = await request.json();
+                // כניסה מהאזור האישי של SMT: לבעלים בלבד, כי כאן יש סיסמת מנהל אחת
+                if (body.pass && (await smtPass(body.pass, 'tfila'))?.owner) return jsonResponse({ success: true, session: await makeSession(realPass) });
                 if (body.password === realPass) return jsonResponse({ success: true });
                 return jsonResponse({ error: "שגיאה: הסיסמה שהוזנה שגויה" }, 401);
             }
 
             // אימות הרשאה - אם ה-IP לא מורשה והסיסמה שגויה/חסרה
-            if (!isIPWhitelisted && (!realPass || providedPass !== realPass)) {
+            if (!isIPWhitelisted && (!realPass || (providedPass !== realPass && !(await isSession(providedPass, realPass))))) {
                 if (!providedPass) {
                     return jsonResponse({ error: "גישה נדחתה: לא צורף קוד הרשאה או סיסמה" }, 401);
                 }
